@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: wallet-transfer
+    runtime: docker
+    plan: free
+    healthCheckPath: /readyz
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: PUBLIC_LOGS
+        value: "true"

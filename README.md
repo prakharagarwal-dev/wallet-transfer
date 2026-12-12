@@ -37,6 +37,8 @@ Errors are JSON objects with an `error` field. Transfer retries use the same key
 
 ## Deploy a container
 
+The included [Render Blueprint](render.yaml) deploys the Dockerfile on the free web service plan and enables the public logs view. Create a database on the [Neon Free plan](https://neon.com/pricing), then import this repository as a Blueprint in the [Render dashboard](https://dashboard.render.com). At the Blueprint prompt, set `DATABASE_URL` to the database's direct TLS connection string. Render generates `JWT_SECRET`. Retrieve it from the service environment only when issuing the reviewer fixture. The public logs link is the service's HTTPS URL followed by `/logs`. [Render Blueprint reference](https://render.com/docs/blueprint-spec)
+
 Build the checked-in Dockerfile on a container host and attach a managed PostgreSQL database. Set `DATABASE_URL` to its TLS connection string, set a randomly generated `JWT_SECRET` of at least 32 bytes in the host secret store, and configure the host to probe `/readyz`. The process listens on the injected `PORT`, default 8080. Migrations run at startup under a PostgreSQL advisory lock. Set `PUBLIC_LOGS=true` to expose the public logs link at `https://<host>/logs`.
 
 For the live reviewer gate, the operator provisions a fresh set of short-lived tokens via a direct database connection. Use a private channel for the resulting fixture. It is single use and expires in one hour. This command creates a 170-paise demo opening balance, so run it only against the take-home deployment or local demo database.
