@@ -6,8 +6,15 @@ services:
     healthCheckPath: /readyz
     envVars:
       - key: DATABASE_URL
-        sync: false
+        fromDatabase:
+          name: wallet-transfer-db
+          property: connectionString
       - key: JWT_SECRET
         generateValue: true
       - key: PUBLIC_LOGS
         value: "true"
+databases:
+  - name: wallet-transfer-db
+    plan: free
+    databaseName: wallet
+    user: wallet
