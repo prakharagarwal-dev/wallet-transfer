@@ -1,0 +1,18 @@
+{
+  "name": "wallet-transfer",
+  "version": "1.0.0",
+  "description": "Transactional wallet and P2P transfer API",
+  "scripts": {
+    "test": "node scripts/burst.js",
+    "start": "node server.js"
+  },
+  "keywords": [],
+  "author": "",
+  "type": "module",
+  "dependencies": {
+    "jose": "^6.3.1",
+    "pg": "^8.23.1",
+    "prom-client": "^15.1.3"
+  },
+  "private": true
+}

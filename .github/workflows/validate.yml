@@ -1,0 +1,19 @@
+name: Verify wallet
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  integration:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and start from checkout
+        run: |
+          umask 077
+          printf 'POSTGRES_PASSWORD=%s\nJWT_SECRET=%s\n' "$(openssl rand -hex 24)" "$(openssl rand -hex 32)" > .env
+          docker compose up --build --wait
+      - name: Run concurrent integration gate
+        run: docker compose exec -T app npm test
+      - name: Show container logs on failure
+        if: failure()
+        run: docker compose logs

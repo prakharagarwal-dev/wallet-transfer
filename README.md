@@ -1,0 +1,58 @@
+# Wallet Transfer API
+
+A Node.js service backed by PostgreSQL. Wallets hold integer paise. Identity comes from a signed bearer token.
+
+## Run locally
+
+With Docker and Compose installed, generate local configuration once and launch the stack.
+
+```sh
+umask 077
+printf 'POSTGRES_PASSWORD=%s\nJWT_SECRET=%s\n' "$(openssl rand -hex 24)" "$(openssl rand -hex 32)" > .env
+docker compose up --build --wait
+```
+
+Run the integration gate in one command. It provisions fresh demo identities and an opening balance in the local database.
+
+```sh
+docker compose exec -T app npm test
+```
+
+## API
+
+Send `Authorization: Bearer <token>` for wallet and transfer calls. The operator issues HS256 JWTs with issuer `wallet-transfer`, audience `wallet-api`, an expiration and a subject containing 1–128 ASCII letters, digits, dots, underscores or hyphens.
+
+| Method | Path | Result |
+| --- | --- | --- |
+| POST | `/accounts` | Get or create your wallet and return `{"balance":0}` for a new wallet |
+| GET | `/accounts/me` | Current balance in paise, or 404 if absent |
+| POST | `/transfers` | Accepts `{"to_user":"bob","amount_paise":50,"idempotency_key":"example"}` and returns `transfer_id` and `new_balance` |
+| GET | `/transfers/{id}` | Returns `transfer_id`, `from_user`, `to_user`, and `amount_paise` to participants |
+| GET | `/healthz` | Process liveness |
+| GET | `/readyz` | Database readiness |
+| GET | `/metrics` | Prometheus counters and latency histogram |
+| GET | `/logs` | Recent structured events when `PUBLIC_LOGS=true` |
+
+Errors are JSON objects with an `error` field. Transfer retries use the same key and payload after a timeout or 503. Keys are case-sensitive and accept 1–128 visible ASCII characters.
+
+## Deploy a container
+
+Build the checked-in Dockerfile on a container host and attach a managed PostgreSQL database. Set `DATABASE_URL` to its TLS connection string, set a randomly generated `JWT_SECRET` of at least 32 bytes in the host secret store, and configure the host to probe `/readyz`. The process listens on the injected `PORT`, default 8080. Migrations run at startup under a PostgreSQL advisory lock. Set `PUBLIC_LOGS=true` to expose the public logs link at `https://<host>/logs`.
+
+For the live reviewer gate, the operator provisions a fresh set of short-lived tokens via a direct database connection. Use a private channel for the resulting fixture. It is single use and expires in one hour. This command creates a 170-paise demo opening balance, so run it only against the take-home deployment or local demo database.
+
+```sh
+npm ci
+umask 077
+node scripts/provision.js > fixture.json
+```
+
+The reviewer needs Node 22, npm dependencies, the live URL, and the fixture file.
+
+```sh
+node scripts/burst.js https://<host> fixture.json
+```
+
+For p99 use `histogram_quantile(0.99, sum by (le) (rate(wallet_http_duration_seconds_bucket[5m])))`. For HTTP server error rate divide `sum(rate(wallet_http_requests_total{status=~"5.."}[5m]))` by `sum(rate(wallet_http_requests_total[5m]))`. Transfer outcomes are counted in `wallet_transfer_outcomes_total`.
+
+See [DESIGN.md](DESIGN.md) for the take-home write-up.

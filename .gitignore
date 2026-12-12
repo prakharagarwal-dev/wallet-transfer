@@ -1,0 +1,5 @@
+node_modules/
+.env
+fixture.json
+*.log
+.DS_Store

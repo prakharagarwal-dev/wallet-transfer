@@ -1,0 +1,8 @@
+*
+!package.json
+!package-lock.json
+!*.js
+!migrations/
+!migrations/*.sql
+!scripts/
+!scripts/*.js
