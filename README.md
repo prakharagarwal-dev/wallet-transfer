@@ -37,6 +37,14 @@ Send `Authorization: Bearer <token>` for wallet and transfer calls. The operator
 
 Errors are JSON objects with an `error` field. Transfer retries use the same key and payload after a timeout or 503. Keys are case-sensitive and accept 1–128 visible ASCII characters.
 
+### Thunder Client
+
+Import [Wallet Transfer API](thunder-wallet-transfer.json) from **Collections → Import**.
+Import [Development](thunder-development.json) and [Production](thunder-production.json)
+from **Env → Import**, then set the environment you want to use as active. All requests
+use the active environment’s `base_url`. Set `wallet_token` in Thunder Client for
+authenticated requests and fill in the transfer variables as needed.
+
 ## Deploy a container
 
 The included [Render Blueprint](render.yaml) provisions the Docker web service and managed PostgreSQL on the free plans. Import this repository as a Blueprint in the [Render dashboard](https://dashboard.render.com). Render generates the signing secret and injects the database connection over its private network. The public logs link is the service's HTTPS URL followed by `/logs`. Free Render databases expire after 30 days. For a longer-lived demo, configure the web service with a separate managed PostgreSQL provider. [Render free tier](https://render.com/docs/free)

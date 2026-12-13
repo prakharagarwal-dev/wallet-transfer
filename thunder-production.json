@@ -1,0 +1,27 @@
+{
+  "client": "Thunder Client",
+  "environmentName": "Production",
+  "version": "1.2",
+  "variables": [
+    {
+      "name": "base_url",
+      "value": "https://wallet-transfer-6f39.onrender.com"
+    },
+    {
+      "name": "wallet_token",
+      "value": ""
+    },
+    {
+      "name": "recipient",
+      "value": ""
+    },
+    {
+      "name": "idempotency_key",
+      "value": ""
+    },
+    {
+      "name": "transfer_id",
+      "value": ""
+    }
+  ]
+}

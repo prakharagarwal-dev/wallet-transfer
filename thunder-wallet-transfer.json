@@ -1,0 +1,138 @@
+{
+  "client": "Thunder Client",
+  "collectionName": "Wallet Transfer API",
+  "dateExported": "2026-12-14T17:04:05.886Z",
+  "version": "1.2",
+  "folders": [],
+  "requests": [
+    {
+      "_id": "2b87cb4e-34da-43e3-8634-634e1a4baacb",
+      "colId": "f1915fe2-3e94-4735-95d1-138719084b6c",
+      "containerId": "",
+      "name": "Health",
+      "url": "{{base_url}}/healthz",
+      "method": "GET",
+      "sortNum": 10000,
+      "created": "2026-12-14T17:04:05.886Z",
+      "modified": "2026-12-14T17:04:05.886Z",
+      "headers": [],
+      "params": []
+    },
+    {
+      "_id": "688abae4-b6f5-4c45-bf54-6deb7623f8c8",
+      "colId": "f1915fe2-3e94-4735-95d1-138719084b6c",
+      "containerId": "",
+      "name": "Readiness",
+      "url": "{{base_url}}/readyz",
+      "method": "GET",
+      "sortNum": 20000,
+      "created": "2026-12-14T17:04:05.886Z",
+      "modified": "2026-12-14T17:04:05.886Z",
+      "headers": [],
+      "params": []
+    },
+    {
+      "_id": "93a9a19e-1083-4d93-95a2-01eabcb08294",
+      "colId": "f1915fe2-3e94-4735-95d1-138719084b6c",
+      "containerId": "",
+      "name": "Metrics",
+      "url": "{{base_url}}/metrics",
+      "method": "GET",
+      "sortNum": 30000,
+      "created": "2026-12-14T17:04:05.886Z",
+      "modified": "2026-12-14T17:04:05.886Z",
+      "headers": [],
+      "params": []
+    },
+    {
+      "_id": "693f88f2-f546-4f81-9544-d333e644d1d5",
+      "colId": "f1915fe2-3e94-4735-95d1-138719084b6c",
+      "containerId": "",
+      "name": "Logs",
+      "url": "{{base_url}}/logs",
+      "method": "GET",
+      "sortNum": 40000,
+      "created": "2026-12-14T17:04:05.886Z",
+      "modified": "2026-12-14T17:04:05.886Z",
+      "headers": [],
+      "params": []
+    },
+    {
+      "_id": "a0451c4a-4303-4b5f-99c7-0d302b5769b3",
+      "colId": "f1915fe2-3e94-4735-95d1-138719084b6c",
+      "containerId": "",
+      "name": "Create wallet",
+      "url": "{{base_url}}/accounts",
+      "method": "POST",
+      "sortNum": 50000,
+      "created": "2026-12-14T17:04:05.886Z",
+      "modified": "2026-12-14T17:04:05.886Z",
+      "headers": [
+        {
+          "name": "Authorization",
+          "value": "Bearer {{wallet_token}}"
+        }
+      ],
+      "params": []
+    },
+    {
+      "_id": "ac3b3e32-2c22-4351-8756-41e44c52281a",
+      "colId": "f1915fe2-3e94-4735-95d1-138719084b6c",
+      "containerId": "",
+      "name": "Get balance",
+      "url": "{{base_url}}/accounts/me",
+      "method": "GET",
+      "sortNum": 60000,
+      "created": "2026-12-14T17:04:05.886Z",
+      "modified": "2026-12-14T17:04:05.886Z",
+      "headers": [
+        {
+          "name": "Authorization",
+          "value": "Bearer {{wallet_token}}"
+        }
+      ],
+      "params": []
+    },
+    {
+      "_id": "6ff5ccea-0e45-4339-bc80-62fb2b0bef76",
+      "colId": "f1915fe2-3e94-4735-95d1-138719084b6c",
+      "containerId": "",
+      "name": "Create transfer",
+      "url": "{{base_url}}/transfers",
+      "method": "POST",
+      "sortNum": 70000,
+      "created": "2026-12-14T17:04:05.886Z",
+      "modified": "2026-12-14T17:04:05.886Z",
+      "headers": [
+        {
+          "name": "Authorization",
+          "value": "Bearer {{wallet_token}}"
+        }
+      ],
+      "params": [],
+      "body": {
+        "type": "json",
+        "raw": "{\n  \"to_user\": \"{{recipient}}\",\n  \"amount_paise\": 50,\n  \"idempotency_key\": \"{{idempotency_key}}\"\n}",
+        "form": []
+      }
+    },
+    {
+      "_id": "9aac845d-1f49-417c-9d0f-70ab7b53639b",
+      "colId": "f1915fe2-3e94-4735-95d1-138719084b6c",
+      "containerId": "",
+      "name": "Get transfer",
+      "url": "{{base_url}}/transfers/{{transfer_id}}",
+      "method": "GET",
+      "sortNum": 80000,
+      "created": "2026-12-14T17:04:05.886Z",
+      "modified": "2026-12-14T17:04:05.886Z",
+      "headers": [
+        {
+          "name": "Authorization",
+          "value": "Bearer {{wallet_token}}"
+        }
+      ],
+      "params": []
+    }
+  ]
+}
