@@ -2,6 +2,8 @@
 
 A Node.js service backed by PostgreSQL. Wallets hold integer paise. Identity comes from a signed bearer token.
 
+[Live API readiness](https://wallet-transfer-6f39.onrender.com/readyz) · [Public JSON logs](https://wallet-transfer-6f39.onrender.com/logs) · [Prometheus metrics](https://wallet-transfer-6f39.onrender.com/metrics)
+
 ## Run locally
 
 With Docker and Compose installed, generate local configuration once and launch the stack.
