@@ -13,6 +13,8 @@ services:
         generateValue: true
       - key: PUBLIC_LOGS
         value: "true"
+      - key: ENABLE_SEED
+        value: "true"
 databases:
   - name: wallet-transfer-db
     plan: free

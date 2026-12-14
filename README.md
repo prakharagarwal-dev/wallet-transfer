@@ -33,6 +33,7 @@ Send `Authorization: Bearer <token>` for wallet and transfer calls. The operator
 | GET | `/healthz` | Process liveness |
 | GET | `/readyz` | Database readiness |
 | GET | `/metrics` | Prometheus counters and latency histogram |
+| POST | `/seed` | Creates isolated test identities and funds one demo wallet when `ENABLE_SEED=true` |
 | GET | `/logs` | Recent structured events when `PUBLIC_LOGS=true` |
 
 Errors are JSON objects with an `error` field. Transfer retries use the same key and payload after a timeout or 503. Keys are case-sensitive and accept 1–128 visible ASCII characters.
@@ -51,19 +52,16 @@ The included [Render Blueprint](render.yaml) provisions the Docker web service a
 
 Build the checked-in Dockerfile on a container host and attach a managed PostgreSQL database. Set `DATABASE_URL` to its TLS connection string, set a randomly generated `JWT_SECRET` of at least 32 bytes in the host secret store, and configure the host to probe `/readyz`. The process listens on the injected `PORT`, default 8080. Migrations run at startup under a PostgreSQL advisory lock. Set `PUBLIC_LOGS=true` to expose the public logs link at `https://<host>/logs`.
 
-For the live reviewer gate, the operator provisions a fresh set of short-lived tokens via a direct database connection. Use a private channel for the resulting fixture. It is single use and expires in one hour. This command creates a 170-paise demo opening balance, so run it only against the take-home deployment or local demo database.
+For the live reviewer gate, run this from the repository with Node 22.
 
 ```sh
-npm ci
-umask 077
-node scripts/provision.js > fixture.json
+node scripts/burst.js https://wallet-transfer-6f39.onrender.com
 ```
 
-The reviewer needs Node 22, npm dependencies, the live URL, and the fixture file.
-
-```sh
-node scripts/burst.js https://<host> fixture.json
-```
+The script calls `POST /seed` once per run to get five fresh test identities and
+one 170-paise opening balance. Tokens expire after one hour. The other four
+identities start without wallets. Set `ENABLE_SEED=true` only on a demo or test
+deployment. Compose and the take-home Render Blueprint enable it.
 
 For p99 use `histogram_quantile(0.99, sum by (le) (rate(wallet_http_duration_seconds_bucket[5m])))`. For HTTP server error rate divide `sum(rate(wallet_http_requests_total{status=~"5.."}[5m]))` by `sum(rate(wallet_http_requests_total[5m]))`. Transfer outcomes are counted in `wallet_transfer_outcomes_total`.
 

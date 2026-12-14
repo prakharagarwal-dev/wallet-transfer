@@ -1,11 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
-import { fixture, openingBalance } from './fixture.js';
 
-const [url = 'http://localhost:8080', fixturePath] = process.argv.slice(2);
-const [a, b, sender, recipient, outsider] = fixturePath
-  ? JSON.parse(await readFile(fixturePath, 'utf8')) : await fixture();
+const [url = 'http://localhost:8080'] = process.argv.slice(2);
 
 async function request(path, identity, payload, method = payload ? 'POST' : 'GET') {
   const response = await fetch(new URL(path, url), {
@@ -13,13 +9,15 @@ async function request(path, identity, payload, method = payload ? 'POST' : 'GET
     headers: {
       ...(identity && { authorization: `Bearer ${identity.token}` }),
       'content-type': 'application/json',
-      'x-user-id': sender.user,
+      ...(identity && { 'x-user-id': sender.user }),
     },
     body: JSON.stringify(payload),
     signal: AbortSignal.timeout(30000),
   });
+  const requestId = response.headers.get('x-request-id') ?? 'unavailable';
+  const context = `${method} ${path}: HTTP ${response.status}, request ID ${requestId}`;
+  assert.ok(response.status < 500, context);
   const body = await response.json();
-  assert.ok(response.status < 500, `${method} ${path}: ${response.status} ${JSON.stringify(body)}`);
   return { status: response.status, body };
 }
 
@@ -31,6 +29,10 @@ async function balance(identity, expected) {
 }
 const insufficient = { status: 422, body: { error: 'insufficient_funds' } };
 assert.equal((await request('/readyz')).status, 200);
+const seeded = await request('/seed', undefined, undefined, 'POST');
+assert.equal(seeded.status, 201, 'POST /seed must be enabled on the test deployment');
+const { a, b, sender, recipient, outsider, openingBalance } = seeded.body;
+assert.equal(openingBalance, 170);
 assert.equal((await request('/accounts/me')).status, 401);
 for (const identity of [a, b, recipient]) assert.equal((await request('/accounts/me', identity)).status, 404);
 const unfunded = await Promise.all(Array.from({ length: 30 }, (_, i) => i % 2 ? move(a, b, 1) : move(b, a, 1)));

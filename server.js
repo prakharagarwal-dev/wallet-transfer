@@ -3,11 +3,13 @@ import { randomUUID } from 'node:crypto';
 import { jwtVerify } from 'jose';
 import { Counter, Histogram, register } from 'prom-client';
 import { database, migrate } from './db.js';
+import { seed } from './seed.js';
 import { account, ensureWallet, transfer, validUser } from './wallet.js';
 
 const secret = Buffer.from(process.env.JWT_SECRET ?? '');
 if (secret.length < 32) throw new Error('JWT_SECRET must be at least 32 bytes');
 const pool = database();
+const seedEnabled = process.env.ENABLE_SEED === 'true';
 const publicLogs = process.env.PUBLIC_LOGS === 'true' ? [] : null;
 const log = (event, fields = {}) => {
   const line = JSON.stringify({ time: new Date().toISOString(), event, ...fields });
@@ -23,7 +25,7 @@ await migrate(pool);
 const requests = new Counter({ name: 'wallet_http_requests_total', help: 'HTTP responses by route and status', labelNames: ['route', 'status'] });
 const latency = new Histogram({ name: 'wallet_http_duration_seconds', help: 'HTTP latency (use histogram_quantile for p99)', labelNames: ['route'], buckets: [.005, .01, .025, .05, .1, .25, .5, 1, 2, 5, 15] });
 const transfers = new Counter({ name: 'wallet_transfer_outcomes_total', help: 'Transfer request outcomes', labelNames: ['outcome'] });
-const routes = new Set(['/accounts','/accounts/me','/transfers','/healthz','/readyz','/metrics','/logs']);
+const routes = new Set(['/accounts','/accounts/me','/transfers','/healthz','/readyz','/metrics','/logs','/seed']);
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const rejectionStatus = { self_transfer: 422, insufficient_funds: 422, balance_limit: 422 };
 
@@ -75,6 +77,11 @@ const server = createServer(async (req, res) => {
     if (get && path === '/metrics') {
       res.writeHead(200, { 'content-type': register.contentType });
       return res.end(await register.metrics());
+    }
+    if (post && path === '/seed' && seedEnabled) {
+      const result = await seed(pool, secret);
+      event('test_run_seeded');
+      return send(201, result);
     }
     if (!(post && ['/accounts', '/transfers'].includes(path)) &&
         !(get && (path === '/accounts/me' || route === '/transfers/:id'))) return fail(404, 'not_found');
