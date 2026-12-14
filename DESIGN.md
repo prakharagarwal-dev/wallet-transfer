@@ -1,11 +1,111 @@
-# Wallet Transfer design
+# Wallet Transfer · design and trade-offs
 
-**Data model and concurrency.** PostgreSQL stores one wallet per user, keyed by subject, with a checked bigint balance. A transfer reserves its (sender, idempotency key) with `INSERT … ON CONFLICT DO NOTHING`. It inserts missing wallets with the same collision-safe operation and locks them in sorted user-ID order. An initial existence read lets us log when an actual insert attempt lost a creation race. Correctness comes from the unique constraint and locked balance reads. The transaction commits both balance changes and the final request row together. The two brand-new wallets start at zero, so their first-transfer burst creates each wallet once and consistently rejects insufficient funds. A separate funded burst races against a missing recipient and checks exact balances and retry behavior. PostgreSQL row locks are sufficient. Serializable transactions add retry handling, and distributed locks add another dependency and lease failure modes.
+## Architecture
 
-**Idempotency and errors.** Each sender’s key stores the validated recipient, integer amount and the final outcome, including the original post-transfer balance or business rejection. A concurrent duplicate waits for the first transaction and reads its committed result. Changing either field yields 409. Keys have no automatic expiry, so delayed retries remain safe. Storage grows with request volume. An amount must be a positive safe integer in paise. An unknown recipient is a valid wallet owner and gets a zero-balance wallet when first encountered. Insufficient funds, self-transfer and recipient balance overflow use 422 because the request is valid JSON but the transfer cannot be executed. Requests that fail validation return 400 before reserving a key.
+```text
+Reviewer script / API client
+  |
+  | HTTPS (Bearer JWT on wallet routes)
+  v
+Node.js container on Render
+  |-- Parameterized SQL ------------> PostgreSQL primary
+  |-- Structured events ------------> stdout and GET /logs
+  |-- Counters and latency buckets --> GET /metrics
+  `-- SELECT 1 ---------------------> database readiness
+```
 
-**Identity and authorization.** The API verifies the HS256 signature, issuer, audience and expiration, then spends solely from the token subject. Transfer lookups filter on both participants and use 404 for outsiders. Demo credentials and opening balances are provisioned out of band. There is no public minting or token-signing endpoint.
+A Node.js HTTP container verifies identity, validates requests, and executes parameterized SQL against one managed PostgreSQL primary. The API holds no wallet state in memory. PostgreSQL owns the transaction boundary, and explicit SQL makes the order of inserts, locks, and updates visible. Startup applies versioned migrations in a transaction under an advisory lock so concurrent instances can start safely.
 
-**Consistency and availability.** Conservation and retry safety take priority over accepting a transfer. The primary database arbitrates all mutations. Database errors and lock or query timeouts return 503. After an ambiguous commit, the caller resends the exact request key and payload. Balances also read the primary, so a successful response reflects a committed snapshot. A slow or unavailable primary can therefore make both paths unavailable. The pool bounds connections, and connection, statement and lock timeouts bound individual waits.
+## Data model
 
-**Operations and cost.** The multi-stage image uses Node Alpine, runs as the node user and checks database readiness. Startup runs a versioned migration. Structured stdout events and HTTP responses carry generated correlation IDs. The opt-in public logs view retains 500 recent events per process and excludes credentials, user identities and request bodies. Prometheus metrics expose request count, response codes, latency and transfer outcomes. The deployment is designed for a free container host and free managed PostgreSQL with no paid components required. Actual hosting cost depends on the selected plan.
+`wallets` stores one row per JWT subject, keyed by `user_id`. The balance is a checked, non-negative `bigint` in integer paise, capped at JavaScript’s maximum safe integer for lossless JSON responses. `transfer_requests` is keyed by `(sender, request_key)` and stores the recipient, amount, and final result. Successful rows store a unique transfer UUID and the original post-transfer balance. Rejected rows store a reason code.
+
+```text
+wallets                     transfer_requests
+-------------------------   ----------------------------------------
+PK  user_id  text           PK  sender        text
+    balance  bigint         PK  request_key   text
+                                recipient     text
+schema_migrations               amount        bigint
+-------------------------   UQ  transfer_id   uuid
+PK  version  integer            new_balance   bigint
+                                rejection     text
+
+Wallet identity: JWT sub -> wallets.user_id
+Transfer identity: (sender, request_key) -> one stored result
+```
+
+The sender and recipient are logical wallet IDs. They have no foreign-key constraints because the request is reserved before missing wallets are created. See the [migration](migrations/001.sql).
+
+## Get-or-create and concurrent transfers
+
+```text
+Example: Alice has 170 paise, Bob has no wallet, transfer = 50 paise
+
+Client -> POST /transfers with JWT, recipient, amount, and key
+  HTTP handler -> assign request ID, verify JWT, validate body
+  PostgreSQL   -> BEGIN
+               -> reserve (alice, key)
+               -> ensure both wallets and lock them in sorted order
+               -> check funds against the locked balances
+               -> set Alice to 120, credit Bob to 50
+               -> save transfer ID and Alice's original new_balance
+               -> COMMIT
+Client <- 200 OK with transfer ID, new_balance, and X-Request-ID
+```
+
+The [HTTP handler](server.js) calls the [wallet transfer logic](wallet.js), which uses one connection from [BEGIN through commit or rollback](db.js).
+
+1. **Reserve the request.** Inside the transaction, insert the sender-scoped key before touching either wallet. A concurrent duplicate waits on the unique constraint and reads the committed outcome. Matching recipient and amount replay that outcome, including a rejection or the original post-transfer balance. Changing either field returns `409`.
+2. **Create and lock wallets.** Insert missing rows using `ON CONFLICT DO NOTHING`, backed by the wallet primary key. The preceding existence read lets us log requests that actually lost the insert race. Lock both wallets with `SELECT … FOR UPDATE` in sorted user-ID order, including for transfers in opposite directions.
+3. **Decide and commit.** Check funds under the lock. Debit and credit the same integer amount, save the result, and commit together. A rollback discards the reservation and any partial changes. A business rejection saves the reason without moving funds. Missing wallets created before that rejection can persist at zero balance.
+
+The unique constraints and ordered row locks cover these races at PostgreSQL’s default isolation level. Serializable isolation would add serialization-failure retries. Distributed locks would add a dependency and lease failure modes.
+
+## Idempotency
+
+The first transaction stores the sender, key, recipient, and amount before any balance mutation. A concurrent retry waits for the reservation to resolve. Once committed, the saved result determines the response. A retry of an applied transfer returns the same transfer ID and the original post-transfer balance, even if the sender’s current balance has changed. Rejected requests also replay their original rejection. Keys have no automatic expiry, so late retries stay safe at the cost of growing storage.
+
+```text
+POST /transfers
+  |-- Invalid token or input -------------> 401 or 400
+  |-- Key exists
+  |     |-- Same recipient and amount ----> replay the stored outcome
+  |     `-- Changed recipient or amount --> 409
+  `-- New key
+        |-- Transfer allowed ------------> commit both balances and result, 200
+        |-- Business rule rejects -------> commit the rejection reason, 422
+        `-- Database failure or timeout -> 503, retry the same key and payload
+```
+
+## Identity and authorization
+
+The server verifies HS256, issuer, audience, expiry, and subject. The verified subject determines the sender and wallet owner. Transfer reads filter by both participants and return `404` to outsiders.
+
+## Edge cases and API responses
+
+An unknown, well-formed recipient gets a zero-balance wallet. Invalid amounts, including zero, negative, and fractional values, return `400` before reserving a key. Insufficient funds, self-transfer, and recipient balance overflow return `422` because the request is valid but fails a transfer rule.
+
+## Consistency and availability
+
+Conservation and retry safety come first. Balance reads use the primary and return committed data, accepting the same availability dependency as writes. Database failures and lock or statement timeouts return `503`. After an ambiguous commit, retry with the same key and payload. A ten-connection pool and bounded connection, statement, and lock waits limit pressure on the primary.
+
+## Containerization and deployment
+
+A multi-stage Node Alpine image runs as a non-root user. Compose starts the app and database, with secrets supplied through environment variables. `/healthz` checks process liveness and `/readyz` queries PostgreSQL. The container health check uses readiness.
+
+## Observability
+
+Structured stdout logs and HTTP responses share a request ID. Public `/logs` retains the last 500 events per process, including applied transfers, insufficient funds, replays, lost wallet-creation races, and auth failures. The public feed omits tokens, user IDs, and request bodies. `/metrics` exposes request counts by route and status, latency buckets for p99, and transfer outcomes. The HTTP error rate comes from status counters.
+
+## Reviewer correctness gate
+
+The take-home deployment enables `POST /seed`. Each call issues five one-hour demo tokens and funds one sender with 170 paise. The other identities start without wallets, so independent runs can exercise first-transfer races without resetting shared data. Run the [reviewer command](README.md#run-the-live-reviewer-test) to check concurrency, retries, overspending, reconciliation, and authorization against the live service.
+
+## AI usage
+
+I made the final architecture and design decisions. I used AI to help implement the design.
+
+## Cost
+
+The Render Blueprint uses the free container service and free managed PostgreSQL plans. Compose supports local development and the application exposes its own logs and metrics, so the reviewer setup requires no paid component. The deployment target is ₹0.
